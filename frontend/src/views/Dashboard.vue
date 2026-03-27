@@ -1,13 +1,22 @@
 <template>
   <div class="dashboard">
     <div class="stats-row">
-      <el-card shadow="hover" class="stat-card">
+      <el-card shadow="hover" class="stat-card" @click="$router.push('/videos')">
         <div class="stat-icon" style="background: #409eff20; color: #409eff;">
           <el-icon :size="28"><Film /></el-icon>
         </div>
         <div class="stat-info">
           <div class="stat-value">{{ stats.total_videos }}</div>
           <div class="stat-label">视频总数</div>
+        </div>
+      </el-card>
+      <el-card shadow="hover" class="stat-card" @click="$router.push('/images')">
+        <div class="stat-icon" style="background: #9c27b020; color: #9c27b0;">
+          <el-icon :size="28"><Picture /></el-icon>
+        </div>
+        <div class="stat-info">
+          <div class="stat-value">{{ stats.total_images || 0 }}</div>
+          <div class="stat-label">图片总数</div>
         </div>
       </el-card>
       <el-card shadow="hover" class="stat-card">
@@ -20,21 +29,12 @@
         </div>
       </el-card>
       <el-card shadow="hover" class="stat-card">
-        <div class="stat-icon" style="background: #e6a23c20; color: #e6a23c;">
-          <el-icon :size="28"><Timer /></el-icon>
-        </div>
-        <div class="stat-info">
-          <div class="stat-value">{{ formatDuration(stats.total_duration) }}</div>
-          <div class="stat-label">总时长</div>
-        </div>
-      </el-card>
-      <el-card shadow="hover" class="stat-card">
         <div class="stat-icon" style="background: #f56c6c20; color: #f56c6c;">
-          <el-icon :size="28"><Star /></el-icon>
+          <el-icon :size="28"><PriceTag /></el-icon>
         </div>
         <div class="stat-info">
-          <div class="stat-value">{{ stats.total_categories }}</div>
-          <div class="stat-label">分类数</div>
+          <div class="stat-value">{{ stats.total_tags }}</div>
+          <div class="stat-label">标签数</div>
         </div>
       </el-card>
     </div>
@@ -62,25 +62,49 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
-import { Film, Coin, Timer, Star, ArrowRight } from '@element-plus/icons-vue'
+import { ref, onMounted, onUnmounted } from 'vue'
+import { Film, Picture, Coin, Timer, PriceTag, ArrowRight } from '@element-plus/icons-vue'
 import VideoCard from '../components/VideoCard.vue'
 import { getStats } from '../api'
+import logger from '../utils/logger'
 
 const stats = ref({
   total_videos: 0,
+  total_images: 0,
   total_size: 0,
   total_duration: 0,
-  total_categories: 0,
   total_tags: 0,
   recent_videos: [],
 })
 const recentVideos = ref([])
 
-onMounted(async () => {
-  const { data } = await getStats()
-  stats.value = data
-  recentVideos.value = data.recent_videos
+// 加载统计数据
+async function loadStats() {
+  try {
+    const { data } = await getStats()
+    stats.value = data
+    recentVideos.value = data.recent_videos
+    logger.info('Dashboard 数据已刷新', { total: data.total_videos })
+  } catch (e) {
+    logger.error('加载统计数据失败', e)
+  }
+}
+
+// 监听数据更新事件
+function handleDataUpdate() {
+  logger.info('收到数据更新事件，刷新Dashboard')
+  loadStats()
+}
+
+onMounted(() => {
+  loadStats()
+  // 注册全局事件监听
+  window.addEventListener('video-data-updated', handleDataUpdate)
+})
+
+onUnmounted(() => {
+  // 清理事件监听
+  window.removeEventListener('video-data-updated', handleDataUpdate)
 })
 
 function formatSize(bytes) {

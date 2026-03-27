@@ -23,15 +23,9 @@ class Video(Base):
     audio_codec = Column(String, default="")
     format_name = Column(String, default="")
     thumbnail_path = Column(String, default="")
-    category_id = Column(Integer, ForeignKey("categories.id"), nullable=True)
-    is_favorite = Column(Boolean, default=False)
     created_at = Column(DateTime, default=datetime.utcnow)
 
-    category = relationship("Category", back_populates="videos")
     tags = relationship("Tag", secondary="video_tags", back_populates="videos")
-    play_history = relationship(
-        "PlayHistory", back_populates="video", uselist=False, cascade="all, delete-orphan"
-    )
 
     @property
     def resolution(self):
@@ -59,19 +53,6 @@ class Video(Base):
         return f"{m:02d}:{s:02d}"
 
 
-class Category(Base):
-    __tablename__ = "categories"
-
-    id = Column(Integer, primary_key=True, index=True)
-    name = Column(String, nullable=False)
-    parent_id = Column(Integer, ForeignKey("categories.id"), nullable=True)
-    sort_order = Column(Integer, default=0)
-    created_at = Column(DateTime, default=datetime.utcnow)
-
-    children = relationship("Category", backref="parent", remote_side="Category.id")
-    videos = relationship("Video", back_populates="category")
-
-
 class Tag(Base):
     __tablename__ = "tags"
 
@@ -80,6 +61,7 @@ class Tag(Base):
     color = Column(String, default="#409EFF")
 
     videos = relationship("Video", secondary="video_tags", back_populates="tags")
+    images = relationship("Image", secondary="image_tags", back_populates="tags")
 
 
 class VideoTag(Base):
@@ -89,13 +71,38 @@ class VideoTag(Base):
     tag_id = Column(Integer, ForeignKey("tags.id"), primary_key=True)
 
 
-class PlayHistory(Base):
-    __tablename__ = "play_history"
+class Image(Base):
+    __tablename__ = "images"
 
     id = Column(Integer, primary_key=True, index=True)
-    video_id = Column(Integer, ForeignKey("videos.id"), unique=True)
-    progress = Column(Float, default=0)
-    last_played = Column(DateTime, default=datetime.utcnow)
-    play_count = Column(Integer, default=0)
+    file_path = Column(String, unique=True, nullable=False)
+    file_name = Column(String, nullable=False, index=True)
+    file_size = Column(BigInteger, default=0)
+    width = Column(Integer, default=0)
+    height = Column(Integer, default=0)
+    format_name = Column(String, default="")
+    created_at = Column(DateTime, default=datetime.utcnow)
 
-    video = relationship("Video", back_populates="play_history")
+    tags = relationship("Tag", secondary="image_tags", back_populates="images")
+
+    @property
+    def resolution(self):
+        if self.width and self.height:
+            return f"{self.width}x{self.height}"
+        return "未知"
+
+    @property
+    def file_size_display(self):
+        size = self.file_size or 0
+        for unit in ["B", "KB", "MB", "GB", "TB"]:
+            if size < 1024:
+                return f"{size:.1f} {unit}"
+            size /= 1024
+        return f"{size:.1f} PB"
+
+
+class ImageTag(Base):
+    __tablename__ = "image_tags"
+
+    image_id = Column(Integer, ForeignKey("images.id"), primary_key=True)
+    tag_id = Column(Integer, ForeignKey("tags.id"), primary_key=True)

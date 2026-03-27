@@ -36,17 +36,17 @@ export const getVideo = (id) => api.get(`/videos/${id}`)
 export const deleteVideo = (id) => api.delete(`/videos/${id}`)
 export const scanVideos = () => api.post('/videos/scan', null, { timeout: 600000 })
 export const scanDirectory = (dir) => api.post(`/videos/scan/${encodeURIComponent(dir)}`, null, { timeout: 600000 })
-export const updateVideoCategory = (id, categoryId) =>
-  api.put(`/videos/${id}/category`, null, { params: { category_id: categoryId } })
 export const updateVideoTags = (id, tagIds) => api.put(`/videos/${id}/tags`, tagIds)
-export const toggleFavorite = (id) => api.put(`/videos/${id}/favorite`)
 
 // Stream & Thumbnail base URLs
 // 视频流直接走后端，绕过 Vite 代理，避免大文件缓冲问题
 const BACKEND_BASE = 'http://localhost:8000'
 export const getStreamUrl = (id) => `${BACKEND_BASE}/api/videos/${id}/stream`
-export const getThumbnailUrl = (id) => `${BACKEND_BASE}/api/videos/${id}/thumbnail`
-export const getHlsUrl = (id) => `${BACKEND_BASE}/api/videos/${id}/hls/playlist.m3u8`
+export const getThumbnailUrl = (id, hd = false) => `${BACKEND_BASE}/api/videos/${id}/thumbnail${hd ? '?hd=1' : ''}`
+export const getHlsUrl = (id, transcode = false) =>
+  `${BACKEND_BASE}/api/videos/${id}/hls/playlist.m3u8${transcode ? '?transcode=1' : ''}`
+export const getExternalPlayUrl = (id) => `${BACKEND_BASE}/api/videos/${id}/play-external`
+export const playWithLocalPlayer = (id) => api.post(`/videos/${id}/play-local`)
 
 // 判断是否需要使用 HLS 播放（非浏览器原生格式）
 const NATIVE_FORMATS = ['.mp4', '.webm', '.m4v', '.ogg']
@@ -55,20 +55,27 @@ export const needsHls = (filePath) => {
   return !NATIVE_FORMATS.includes(ext)
 }
 
-// Categories
-export const getCategories = () => api.get('/categories')
-export const createCategory = (data) => api.post('/categories', data)
-export const updateCategory = (id, data) => api.put(`/categories/${id}`, data)
-export const deleteCategory = (id) => api.delete(`/categories/${id}`)
+// 判断是否建议转码（4K或高码率视频）
+export const shouldTranscode = (video) => {
+  if (!video) return false
+  const is4K = (video.width >= 3840 || video.height >= 2160)
+  const isHighBitrate = video.file_size && video.duration &&
+    (video.file_size / video.duration > 2.5 * 1024 * 1024) // > 20Mbps
+  return is4K || isHighBitrate
+}
+
+// Images
+export const getImages = (params) => api.get('/images', { params })
+export const getImage = (id) => api.get(`/images/${id}`)
+export const deleteImage = (id) => api.delete(`/images/${id}`)
+export const scanImages = () => api.post('/images/scan', null, { timeout: 600000 })
+export const updateImageTags = (id, tagIds) => api.put(`/images/${id}/tags`, tagIds)
 
 // Tags
 export const getTags = () => api.get('/tags')
 export const createTag = (data) => api.post('/tags', data)
 export const updateTag = (id, data) => api.put(`/tags/${id}`, data)
 export const deleteTag = (id) => api.delete(`/tags/${id}`)
-
-// History
-export const getHistory = (limit = 20) => api.get('/history', { params: { limit } })
 
 // Stats
 export const getStats = () => api.get('/stats')

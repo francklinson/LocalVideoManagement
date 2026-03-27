@@ -1,7 +1,9 @@
 {
   "scan_directories": [
-    "/media/zhouchenghao/VIDEO/Share",
-    "/media/zhouchenghao/VIDEO/PicturesStorage/PRIVATE/M4ROOT/CLIP"
+    "/media/zhouchenghao/VIDEO/video_test"
   ],
-  "theme": "dark"
+  "theme": "dark",
+  "image_directories": [
+    "/media/zhouchenghao/VIDEO/pic_test"
+  ]
 }

@@ -7,15 +7,16 @@
           <h2 class="app-title">{{ currentTitle }}</h2>
         </div>
         <div class="header-right">
-          <el-input
-            v-model="searchQuery"
-            placeholder="搜索视频..."
-            :prefix-icon="Search"
-            clearable
-            class="search-input"
-            @keyup.enter="handleSearch"
-            @clear="handleSearch"
-          />
+        <el-input
+          v-if="route.path === '/videos' || route.path === '/images'"
+          v-model="searchQuery"
+          :placeholder="route.path === '/images' ? '搜索图像...' : '搜索视频...'"
+          :prefix-icon="Search"
+          clearable
+          class="search-input"
+          @keyup.enter="handleSearch"
+          @clear="handleSearch"
+        />
         </div>
       </el-header>
       <el-main class="app-main">
@@ -42,16 +43,16 @@ const searchQuery = ref('')
 
 const routeTitles = {
   '/': '仪表盘',
-  '/videos': '全部视频',
-  '/favorites': '我的收藏',
-  '/history': '播放历史',
-  '/categories': '分类管理',
+  '/videos': '视频库',
+  '/images': '图像库',
   '/tags': '标签管理',
   '/settings': '系统设置',
 }
 
 const currentTitle = computed(() => {
-  return routeTitles[route.path] || '视频管理系统'
+  if (route.path.startsWith('/video/')) return '视频详情'
+  if (route.path.startsWith('/player/')) return '视频播放'
+  return routeTitles[route.path] || '媒体管理系统'
 })
 
 function handleSearch() {

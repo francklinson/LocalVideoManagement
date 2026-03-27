@@ -2,7 +2,7 @@
   <el-aside width="220px" class="sidebar">
     <div class="sidebar-logo">
       <el-icon :size="28"><VideoCamera /></el-icon>
-      <span class="logo-text">VideoHub</span>
+      <span class="logo-text">MediaHub</span>
     </div>
     <el-menu
       :default-active="activeMenu"
@@ -19,31 +19,17 @@
       </el-menu-item>
       <el-menu-item index="/videos">
         <el-icon><Film /></el-icon>
-        <span>全部视频</span>
+        <span>视频库</span>
       </el-menu-item>
-      <el-menu-item index="/favorites">
-        <el-icon><Star /></el-icon>
-        <span>我的收藏</span>
-      </el-menu-item>
-      <el-menu-item index="/history">
-        <el-icon><Clock /></el-icon>
-        <span>播放历史</span>
+      <el-menu-item index="/images">
+        <el-icon><Picture /></el-icon>
+        <span>图像库</span>
       </el-menu-item>
 
-      <el-sub-menu index="manage">
-        <template #title>
-          <el-icon><Setting /></el-icon>
-          <span>管理</span>
-        </template>
-        <el-menu-item index="/categories">
-          <el-icon><FolderOpened /></el-icon>
-          <span>分类管理</span>
-        </el-menu-item>
-        <el-menu-item index="/tags">
-          <el-icon><PriceTag /></el-icon>
-          <span>标签管理</span>
-        </el-menu-item>
-      </el-sub-menu>
+      <el-menu-item index="/tags">
+        <el-icon><PriceTag /></el-icon>
+        <span>标签管理</span>
+      </el-menu-item>
 
       <el-menu-item index="/settings">
         <el-icon><Tools /></el-icon>
@@ -57,8 +43,8 @@
 import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import {
-  VideoCamera, DataAnalysis, Film, Star, Clock,
-  Setting, FolderOpened, PriceTag, Tools,
+  VideoCamera, DataAnalysis, Film, Picture,
+  PriceTag, Tools,
 } from '@element-plus/icons-vue'
 
 const route = useRoute()

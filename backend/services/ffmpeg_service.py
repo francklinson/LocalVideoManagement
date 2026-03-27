@@ -4,7 +4,7 @@ import subprocess
 import shutil
 from pathlib import Path
 
-from backend.config import THUMBNAIL_DIR, THUMBNAIL_SIZE
+from backend.config import THUMBNAIL_DIR, THUMBNAIL_SIZE, THUMBNAIL_SIZE_HD
 
 
 def _get_ffmpeg_cmd():
@@ -68,7 +68,7 @@ def get_video_metadata(file_path: str) -> dict:
         return {}
 
 
-def generate_thumbnail(file_path: str, video_id: int) -> str:
+def generate_thumbnail(file_path: str, video_id: int, hd: bool = False) -> str:
     """Generate a thumbnail for a video. Returns the thumbnail file path."""
     cmd = _get_ffmpeg_cmd()
     if not cmd:
@@ -76,19 +76,26 @@ def generate_thumbnail(file_path: str, video_id: int) -> str:
 
     thumb_dir = THUMBNAIL_DIR / str(video_id)
     thumb_dir.mkdir(parents=True, exist_ok=True)
-    thumb_path = thumb_dir / "poster.jpg"
+
+    # 根据是否高清选择文件名和尺寸
+    if hd:
+        thumb_path = thumb_dir / "poster_hd.jpg"
+        size = THUMBNAIL_SIZE_HD
+    else:
+        thumb_path = thumb_dir / "poster.jpg"
+        size = THUMBNAIL_SIZE
 
     if thumb_path.exists():
         return str(thumb_path)
 
     try:
-        # Extract a frame at 10% of the duration (or 5 seconds in)
+        # Extract a frame at 5 seconds in
         result = subprocess.run(
             [
                 cmd, "-y", "-ss", "5",
                 "-i", file_path,
                 "-vframes", "1",
-                "-vf", f"scale={THUMBNAIL_SIZE[0]}:{THUMBNAIL_SIZE[1]}:force_original_aspect_ratio=decrease,pad={THUMBNAIL_SIZE[0]}:{THUMBNAIL_SIZE[1]}:(ow-iw)/2:(oh-ih)/2",
+                "-vf", f"scale={size[0]}:{size[1]}:force_original_aspect_ratio=decrease,pad={size[0]}:{size[1]}:(ow-iw)/2:(oh-ih)/2",
                 "-q:v", "2",
                 str(thumb_path),
             ],

@@ -22,8 +22,6 @@ class VideoOut(BaseModel):
     audio_codec: str
     format_name: str
     thumbnail_path: str
-    category_id: Optional[int]
-    is_favorite: bool
     created_at: datetime
     tags: List["TagOut"] = []
 
@@ -36,29 +34,6 @@ class VideoListOut(BaseModel):
     total: int
     page: int
     page_size: int
-
-
-# --- Category ---
-class CategoryCreate(BaseModel):
-    name: str
-    parent_id: Optional[int] = None
-
-
-class CategoryUpdate(BaseModel):
-    name: Optional[str] = None
-    parent_id: Optional[int] = None
-
-
-class CategoryOut(BaseModel):
-    id: int
-    name: str
-    parent_id: Optional[int]
-    sort_order: int
-    video_count: int = 0
-    children: List["CategoryOut"] = []
-
-    class Config:
-        from_attributes = True
 
 
 # --- Tag ---
@@ -83,12 +58,37 @@ class TagOut(BaseModel):
 # --- Settings ---
 class SettingsOut(BaseModel):
     scan_directories: List[str]
+    image_directories: List[str] = []
     theme: str = "dark"
 
 
 class SettingsUpdate(BaseModel):
     scan_directories: Optional[List[str]] = None
+    image_directories: Optional[List[str]] = None
     theme: Optional[str] = None
+
+
+# --- Image ---
+class ImageOut(BaseModel):
+    id: int
+    file_path: str
+    file_name: str
+    file_size: int
+    width: int
+    height: int
+    format_name: str
+    created_at: datetime
+    tags: List["TagOut"] = []
+
+    class Config:
+        from_attributes = True
+
+
+class ImageListOut(BaseModel):
+    items: List[ImageOut]
+    total: int
+    page: int
+    page_size: int
 
 
 # --- Stats ---
@@ -96,6 +96,6 @@ class StatsOut(BaseModel):
     total_videos: int
     total_size: int
     total_duration: float
-    total_categories: int
     total_tags: int
+    total_images: int = 0
     recent_videos: List[VideoOut] = []

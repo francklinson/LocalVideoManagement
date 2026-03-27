@@ -2,6 +2,8 @@
 # 本地视频管理系统 - 一键启动脚本
 
 PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
+LOG_DIR="$PROJECT_DIR/logs"
+mkdir -p "$LOG_DIR"
 
 # 启动后端
 echo ">>> 启动后端服务 (端口 8000)..."

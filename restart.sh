@@ -2,8 +2,10 @@
 # 本地视频管理系统 - 重启服务脚本
 
 PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
-BACKEND_LOG="/tmp/video_backend.log"
-FRONTEND_LOG="/tmp/video_frontend.log"
+LOG_DIR="$PROJECT_DIR/logs"
+mkdir -p "$LOG_DIR"
+BACKEND_LOG="$LOG_DIR/backend.log"
+FRONTEND_LOG="$LOG_DIR/frontend.log"
 
 # 停止旧进程
 echo ">>> 正在停止旧服务..."
@@ -14,8 +16,9 @@ echo "    旧服务已停止"
 
 # 启动后端
 echo ">>> 启动后端服务 (端口 8000)..."
-cd "$PROJECT_DIR"
-nohup python3 -m uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload > "$BACKEND_LOG" 2>&1 &
+cd "$PROJECT_DIR/backend"
+export PYTHONPATH="$PROJECT_DIR"
+nohup python3 -m uvicorn main:app --host 0.0.0.0 --port 8000 --reload > "$BACKEND_LOG" 2>&1 &
 BACKEND_PID=$!
 
 # 启动前端
@@ -52,12 +55,12 @@ if [ $OK -eq 1 ]; then
     echo "  后端 API: http://localhost:8000/docs"
     echo "  健康检查: http://localhost:8000/api/health"
     echo ""
-    echo "  后端日志: $BACKEND_LOG"
-    echo "  前端日志: $FRONTEND_LOG"
+    echo "  后端日志: logs/backend.log"
+    echo "  前端日志: logs/frontend.log"
     echo "=========================================="
 else
     echo ""
     echo "!!! 服务启动异常，请检查日志："
-    echo "    后端: $BACKEND_LOG"
-    echo "    前端: $FRONTEND_LOG"
+    echo "    后端: logs/backend.log"
+    echo "    前端: logs/frontend.log"
 fi

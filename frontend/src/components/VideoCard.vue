@@ -1,18 +1,26 @@
 <template>
-  <div class="video-card" @click="$emit('click')">
-    <div class="video-thumb">
+  <div class="video-card">
+    <div class="video-thumb" @click="playInBrowser">
       <img
-        v-if="thumbnailUrl"
+        v-show="!thumbnailError"
         :src="thumbnailUrl"
         :alt="video.file_name"
         loading="lazy"
+        @error="onThumbnailError"
+        @load="onThumbnailLoad"
       />
-      <div v-else class="thumb-placeholder">
+      <div v-show="thumbnailError" class="thumb-placeholder">
         <el-icon :size="40"><Film /></el-icon>
+        <span class="thumb-filename">{{ video.file_name.slice(0, 20) }}...</span>
       </div>
       <div class="thumb-duration">{{ formatDuration(video.duration) }}</div>
-      <div v-if="video.is_favorite" class="thumb-favorite">
-        <el-icon><Star /></el-icon>
+      <div class="thumb-overlay" @click.stop>
+        <div class="thumb-play-btn" @click="playInBrowser" title="浏览器播放">
+          <el-icon :size="20"><VideoPlay /></el-icon>
+        </div>
+        <div class="thumb-external-btn" @click="playWithExternal" title="外部播放器">
+          <el-icon :size="20"><Monitor /></el-icon>
+        </div>
       </div>
     </div>
     <div class="video-info">
@@ -39,19 +47,54 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
-import { Film, Star } from '@element-plus/icons-vue'
-import { getThumbnailUrl } from '../api'
+import { computed, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { Film, VideoPlay, Monitor } from '@element-plus/icons-vue'
+import { getThumbnailUrl, playWithLocalPlayer } from '../api'
+import logger from '../utils/logger'
 
 const props = defineProps({
   video: { type: Object, required: true },
 })
 
-defineEmits(['click'])
+const router = useRouter()
+const thumbnailError = ref(false)
+
+function goToDetail() {
+  router.push(`/video/${props.video.id}`)
+}
+
+function playInBrowser() {
+  router.push(`/player/${props.video.id}`)
+}
+
+async function playWithExternal() {
+  try {
+    logger.action('使用外部播放器', props.video.file_name)
+    const { data } = await playWithLocalPlayer(props.video.id)
+    logger.info('已启动播放器', { player: data.player })
+  } catch (error) {
+    logger.error('启动外部播放器失败', error)
+    alert('无法启动外部播放器，请检查系统是否安装了 VLC 或 MPV')
+  }
+}
+
+function onThumbnailError(e) {
+  console.log('Thumbnail error for video', props.video.id, props.video.file_name)
+  thumbnailError.value = true
+}
+
+function onThumbnailLoad() {
+  console.log('Thumbnail loaded for video', props.video.id)
+  thumbnailError.value = false
+}
 
 const thumbnailUrl = computed(() => {
-  if (props.video.thumbnail_path) {
-    return getThumbnailUrl(props.video.id)
+  // 直接通过 API 获取缩略图，后端会自动生成
+  if (props.video.id) {
+    const url = getThumbnailUrl(props.video.id)
+    console.log('Thumbnail URL for video', props.video.id, ':', url)
+    return url
   }
   return ''
 })
@@ -110,9 +153,22 @@ function formatSize(bytes) {
   width: 100%;
   height: 100%;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
   color: #4c4d4f;
+  background: linear-gradient(135deg, #1a1a1a 0%, #2d2d2d 100%);
+  padding: 16px;
+  text-align: center;
+}
+
+.thumb-filename {
+  font-size: 11px;
+  color: #666;
+  margin-top: 8px;
+  word-break: break-all;
+  line-height: 1.4;
+  max-width: 100%;
 }
 
 .thumb-duration {
@@ -127,13 +183,47 @@ function formatSize(bytes) {
   font-weight: 500;
 }
 
-.thumb-favorite {
+.thumb-overlay {
   position: absolute;
-  top: 6px;
-  right: 6px;
-  color: #f56c6c;
-  font-size: 18px;
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6));
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  gap: 12px;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.video-card:hover .thumb-overlay {
+  opacity: 1;
+}
+
+.thumb-play-btn,
+.thumb-external-btn {
+  color: rgba(255, 255, 255, 0.9);
+  background: rgba(0, 0, 0, 0.6);
+  border-radius: 50%;
+  width: 50px;
+  height: 50px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.2s, transform 0.2s;
+}
+
+.thumb-play-btn:hover,
+.thumb-external-btn:hover {
+  background: rgba(0, 0, 0, 0.8);
+  transform: scale(1.1);
+}
+
+.thumb-play-btn {
+  background: rgba(64, 158, 255, 0.8);
+}
+
+.thumb-play-btn:hover {
+  background: rgba(64, 158, 255, 1);
 }
 
 .video-info {

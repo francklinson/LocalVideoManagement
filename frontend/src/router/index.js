@@ -12,24 +12,24 @@ const routes = [
     component: () => import('../views/VideoList.vue'),
   },
   {
+    path: '/video/:id',
+    name: 'VideoDetail',
+    component: () => import('../views/VideoDetail.vue'),
+  },
+  {
     path: '/player/:id',
     name: 'VideoPlayer',
     component: () => import('../views/VideoPlayer.vue'),
   },
   {
-    path: '/favorites',
-    name: 'Favorites',
-    component: () => import('../views/VideoList.vue'),
+    path: '/images',
+    name: 'ImageLibrary',
+    component: () => import('../views/ImageLibrary.vue'),
   },
   {
-    path: '/history',
-    name: 'History',
-    component: () => import('../views/History.vue'),
-  },
-  {
-    path: '/categories',
-    name: 'Categories',
-    component: () => import('../views/Categories.vue'),
+    path: '/image/:id',
+    name: 'ImageDetail',
+    component: () => import('../views/ImageDetail.vue'),
   },
   {
     path: '/tags',

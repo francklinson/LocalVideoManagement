@@ -7,9 +7,9 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.database import init_db
-from backend.routers import videos, categories, tags, history, stats, settings
+from backend.routers import videos, images, tags, stats, settings
 
-app = FastAPI(title="本地视频管理系统", version="1.0.0")
+app = FastAPI(title="本地媒体管理系统", version="1.1.0")
 
 # 记录启动时间，用于计算 uptime
 _start_time = time.monotonic()
@@ -23,9 +23,8 @@ app.add_middleware(
 )
 
 app.include_router(videos.router)
-app.include_router(categories.router)
+app.include_router(images.router)
 app.include_router(tags.router)
-app.include_router(history.router)
 app.include_router(stats.router)
 app.include_router(settings.router)
 

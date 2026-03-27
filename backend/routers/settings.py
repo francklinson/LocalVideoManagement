@@ -18,6 +18,8 @@ def update_settings(data: SettingsUpdate):
     settings = load_settings()
     if data.scan_directories is not None:
         settings["scan_directories"] = data.scan_directories
+    if data.image_directories is not None:
+        settings["image_directories"] = data.image_directories
     if data.theme is not None:
         settings["theme"] = data.theme
     save_settings(settings)

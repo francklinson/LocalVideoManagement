@@ -16,6 +16,24 @@
           <el-icon><Sort /></el-icon>
           {{ videoStore.sortOrder === 'desc' ? '降序' : '升序' }}
         </el-button>
+        <el-select
+          v-model="videoStore.currentTag"
+          placeholder="按标签筛选"
+          clearable
+          style="width: 150px;"
+          @change="onTagChange"
+        >
+          <el-option
+            v-for="tag in allTags"
+            :key="tag.id"
+            :label="tag.name"
+            :value="tag.id"
+          >
+            <el-tag :color="tag.color" effect="dark" size="small" style="border: none;">
+              {{ tag.name }}
+            </el-tag>
+          </el-option>
+        </el-select>
         <el-tag
           v-if="videoStore.searchQuery"
           closable
@@ -23,6 +41,15 @@
           @close="videoStore.resetFilters()"
         >
           搜索: {{ videoStore.searchQuery }}
+        </el-tag>
+        <el-tag
+          v-if="currentTagName"
+          closable
+          effect="dark"
+          type="success"
+          @close="clearTagFilter"
+        >
+          标签: {{ currentTagName }}
         </el-tag>
       </div>
       <div class="toolbar-right">
@@ -35,7 +62,6 @@
         v-for="video in videoStore.videos"
         :key="video.id"
         :video="video"
-        @click="$router.push(`/player/${video.id}`)"
       />
     </div>
 
@@ -55,30 +81,66 @@
 </template>
 
 <script setup>
-import { onMounted, onActivated } from 'vue'
+import { ref, computed, onMounted, onActivated, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { Sort } from '@element-plus/icons-vue'
 import { useVideoStore } from '../stores/video'
+import { getTags } from '../api'
 import VideoCard from '../components/VideoCard.vue'
+import logger from '../utils/logger'
 
 const route = useRoute()
 const videoStore = useVideoStore()
+const allTags = ref([])
+
+const currentTagName = computed(() => {
+  if (!videoStore.currentTag) return ''
+  const tag = allTags.value.find(t => t.id === videoStore.currentTag)
+  return tag ? tag.name : ''
+})
+
+// 监听数据更新事件
+function handleDataUpdate() {
+  logger.info('收到数据更新事件，刷新VideoList')
+  videoStore.fetchVideos()
+}
 
 onMounted(() => {
-  if (route.path === '/favorites') {
-    // Favorites handled differently
-  } else {
-    videoStore.fetchVideos()
-  }
+  loadTags()
+  videoStore.fetchVideos()
+  // 注册全局事件监听
+  window.addEventListener('video-data-updated', handleDataUpdate)
 })
 
 onActivated(() => {
   videoStore.fetchVideos()
 })
 
+onUnmounted(() => {
+  // 清理事件监听
+  window.removeEventListener('video-data-updated', handleDataUpdate)
+})
+
+async function loadTags() {
+  try {
+    const { data } = await getTags()
+    allTags.value = data
+  } catch (e) {
+    console.error('加载标签失败', e)
+  }
+}
+
 function toggleSortOrder() {
   videoStore.sortOrder = videoStore.sortOrder === 'desc' ? 'asc' : 'desc'
   videoStore.fetchVideos()
+}
+
+function onTagChange(tagId) {
+  videoStore.setTag(tagId)
+}
+
+function clearTagFilter() {
+  videoStore.setTag(null)
 }
 </script>
 
