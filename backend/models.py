@@ -23,6 +23,7 @@ class Video(Base):
     audio_codec = Column(String, default="")
     format_name = Column(String, default="")
     thumbnail_path = Column(String, default="")
+    snapshots_path = Column(String, default="")  # 存储8张快照路径，逗号分隔
     created_at = Column(DateTime, default=datetime.utcnow)
 
     tags = relationship("Tag", secondary="video_tags", back_populates="videos")

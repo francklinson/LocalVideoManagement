@@ -1,6 +1,7 @@
 import os
 import shutil
 import subprocess
+import logging
 from pathlib import Path
 from datetime import datetime
 
@@ -8,7 +9,9 @@ from sqlalchemy.orm import Session
 
 from backend.models import Video
 from backend.config import SUPPORTED_EXTENSIONS
-from backend.services.ffmpeg_service import get_video_metadata, generate_thumbnail
+from backend.services.ffmpeg_service import get_video_metadata, generate_thumbnail, generate_snapshots
+
+logger = logging.getLogger(__name__)
 
 
 def _ensure_mp4_faststart(file_path: str):
@@ -106,6 +109,14 @@ def scan_directory(directory: str, db: Session) -> dict:
             video = db.query(Video).filter_by(file_path=file_path).first()
 
             if video:
+                # Check if file content changed (size or duration changed significantly)
+                file_changed = (
+                    video.file_size != meta["file_size"] or
+                    abs(video.duration - meta["duration"]) > 1.0 or
+                    video.width != meta["width"] or
+                    video.height != meta["height"]
+                )
+                
                 video.file_size = meta["file_size"]
                 video.duration = meta["duration"]
                 video.width = meta["width"]
@@ -113,8 +124,18 @@ def scan_directory(directory: str, db: Session) -> dict:
                 video.video_codec = meta["video_codec"]
                 video.audio_codec = meta["audio_codec"]
                 video.format_name = meta["format_name"]
+                
                 if not video.thumbnail_path:
                     video.thumbnail_path = generate_thumbnail(file_path, video.id)
+                
+                # Generate snapshots if not exists or file changed
+                if meta["duration"] > 0:
+                    if not video.snapshots_path or file_changed:
+                        if file_changed:
+                            video.snapshots_path = ""  # Clear old snapshots
+                            logger.info(f"File changed for video {video.id}, regenerating snapshots")
+                        snapshot_paths = generate_snapshots(file_path, video.id, meta["duration"])
+                        video.snapshots_path = ",".join(snapshot_paths)
                 _ensure_mp4_faststart(file_path)
                 updated += 1
             else:
@@ -134,6 +155,10 @@ def scan_directory(directory: str, db: Session) -> dict:
                 db.add(video)
                 db.flush()  # Get the ID
                 video.thumbnail_path = generate_thumbnail(file_path, video.id)
+                # Generate 8 snapshots
+                if meta["duration"] > 0:
+                    snapshot_paths = generate_snapshots(file_path, video.id, meta["duration"])
+                    video.snapshots_path = ",".join(snapshot_paths)
                 _ensure_mp4_faststart(file_path)
                 added += 1
 

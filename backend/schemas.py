@@ -22,6 +22,7 @@ class VideoOut(BaseModel):
     audio_codec: str
     format_name: str
     thumbnail_path: str
+    snapshots: List[str] = []  # 8张快照的URL列表
     created_at: datetime
     tags: List["TagOut"] = []
 

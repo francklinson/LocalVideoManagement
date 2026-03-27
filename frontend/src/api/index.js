@@ -37,6 +37,7 @@ export const deleteVideo = (id) => api.delete(`/videos/${id}`)
 export const scanVideos = () => api.post('/videos/scan', null, { timeout: 600000 })
 export const scanDirectory = (dir) => api.post(`/videos/scan/${encodeURIComponent(dir)}`, null, { timeout: 600000 })
 export const updateVideoTags = (id, tagIds) => api.put(`/videos/${id}/tags`, tagIds)
+export const refreshSnapshots = (id) => api.post(`/videos/${id}/refresh-snapshots`)
 
 // Stream & Thumbnail base URLs
 // 视频流直接走后端，绕过 Vite 代理，避免大文件缓冲问题
@@ -47,6 +48,7 @@ export const getHlsUrl = (id, transcode = false) =>
   `${BACKEND_BASE}/api/videos/${id}/hls/playlist.m3u8${transcode ? '?transcode=1' : ''}`
 export const getExternalPlayUrl = (id) => `${BACKEND_BASE}/api/videos/${id}/play-external`
 export const playWithLocalPlayer = (id) => api.post(`/videos/${id}/play-local`)
+export const getSnapshotUrl = (id, time) => `${BACKEND_BASE}/api/videos/${id}/snapshot?time=${time}`
 
 // 判断是否需要使用 HLS 播放（非浏览器原生格式）
 const NATIVE_FORMATS = ['.mp4', '.webm', '.m4v', '.ogg']

@@ -63,14 +63,15 @@ def _is_large_file(video) -> bool:
     return (video.file_size or 0) > HLS_LARGE_FILE_THRESHOLD
 
 
-def _get_video_codec_option(video, force_transcode: bool = False, use_hw: bool = True) -> str:
+def _get_video_codec_option(video, force_transcode: bool = False, use_hw: bool = True, low_quality: bool = False) -> str:
     """获取视频编码选项，尽可能使用copy避免转码。
 
     Args:
         force_transcode: 是否强制转码（用于处理HEVC兼容性问题）
         use_hw: 是否使用硬件加速
+        low_quality: 是否使用低质量以提升性能
     """
-    if force_transcode:
+    if force_transcode or low_quality:
         # 优先使用硬件加速编码器
         if use_hw:
             # 检查可用的硬件编码器
@@ -522,8 +523,9 @@ def hls_init_segment(
             headers={"Cache-Control": "public, max-age=86400"},
         )
 
-    # 智能选择编码方式
-    video_codec = _get_video_codec_option(video, force_transcode=transcode)
+    # 智能选择编码方式 - 默认使用copy保持原画质
+    low_quality = quality == "low"
+    video_codec = _get_video_codec_option(video, force_transcode=transcode, low_quality=low_quality)
     audio_codec = _get_audio_codec_option(video)
 
     # 构建FFmpeg命令
@@ -540,28 +542,28 @@ def hls_init_segment(
         "pipe:1",
     ]
 
-    # 添加转码参数
+    # 添加转码参数 - 仅当强制转码时
     if transcode:
         idx = cmd.index("-c:v")
 
-        # 添加H.264编码参数
+        # 高画质编码参数
         if video_codec == "libx264":
             cmd.insert(idx + 2, "-preset")
-            cmd.insert(idx + 3, "ultrafast")
-            cmd.insert(idx + 4, "-tune")
-            cmd.insert(idx + 5, "fastdecode")
+            cmd.insert(idx + 3, "medium")
+            cmd.insert(idx + 4, "-crf")
+            cmd.insert(idx + 5, "18")
             cmd.insert(idx + 6, "-profile:v")
-            cmd.insert(idx + 7, "main")
+            cmd.insert(idx + 7, "high")
             cmd.insert(idx + 8, "-level")
             cmd.insert(idx + 9, "4.1")
         elif video_codec == "h264_nvenc":
             cmd.insert(idx + 2, "-preset")
-            cmd.insert(idx + 3, "p1")
+            cmd.insert(idx + 3, "p4")
             cmd.insert(idx + 4, "-profile:v")
-            cmd.insert(idx + 5, "main")
+            cmd.insert(idx + 5, "high")
         elif video_codec == "h264_amf":
             cmd.insert(idx + 2, "-quality")
-            cmd.insert(idx + 3, "speed")
+            cmd.insert(idx + 3, "quality")
 
     process = subprocess.Popen(
         cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=HLS_FFMPEG_BUFSIZE,
@@ -595,6 +597,7 @@ def hls_segment(
     video_id: int,
     start_time: int,
     transcode: bool = Query(False, description="强制转码为H.264以解决HEVC兼容性问题"),
+    quality: str = Query("auto", description="视频质量: auto, low"),
     db: Session = Depends(get_db)
 ):
     """用 FFmpeg 生成指定时间段的 fMP4 分片，针对4K/30GB大文件优化。"""
@@ -644,8 +647,9 @@ def hls_segment(
         analyzeduration = "10M"
         probesize = "10M"
 
-    # 智能选择编码方式
-    video_codec = _get_video_codec_option(video, force_transcode=transcode)
+    # 智能选择编码方式 - 默认使用copy保持原画质
+    low_quality = quality == "low"
+    video_codec = _get_video_codec_option(video, force_transcode=transcode, low_quality=low_quality)
     audio_codec = _get_audio_codec_option(video)
 
     # 计算seek位置
@@ -687,42 +691,38 @@ def hls_segment(
         "pipe:1",
     ])
 
-    # 添加转码参数
+    # 优先使用copy模式保持原画质，仅在必要时转码
     if transcode:
+        # 强制转码模式（用于不兼容的编码格式）
         idx = cmd.index("-c:v")
 
-        # 4K视频转码时默认降到1080p
-        if is_4k:
-            cmd.insert(idx + 2, "-vf")
-            cmd.insert(idx + 3, "scale=1920:1080:force_original_aspect_ratio=decrease,setsar=1")
-            idx = cmd.index("-c:v")
-
-        # 编码器特定参数
+        # 保持原始分辨率，不降级
+        # 编码器特定参数 - 保持画质优先
         if video_codec == "libx264":
             cmd.insert(idx + 2, "-preset")
-            cmd.insert(idx + 3, "ultrafast")
-            cmd.insert(idx + 4, "-tune")
-            cmd.insert(idx + 5, "fastdecode")
-            cmd.insert(idx + 6, "-crf")
-            cmd.insert(idx + 7, "28")
-            cmd.insert(idx + 8, "-profile:v")
-            cmd.insert(idx + 9, "main")
-            cmd.insert(idx + 10, "-level")
-            cmd.insert(idx + 11, "4.1")
+            cmd.insert(idx + 3, "medium")  # 平衡编码速度和画质
+            cmd.insert(idx + 4, "-crf")
+            cmd.insert(idx + 5, "18")  # 高画质，低压缩
+            cmd.insert(idx + 6, "-profile:v")
+            cmd.insert(idx + 7, "high")
+            cmd.insert(idx + 8, "-level")
+            cmd.insert(idx + 9, "4.1")
         elif video_codec == "h264_nvenc":
             cmd.insert(idx + 2, "-preset")
-            cmd.insert(idx + 3, "p1")
-            cmd.insert(idx + 4, "-tune")
-            cmd.insert(idx + 5, "ull")
+            cmd.insert(idx + 3, "p4")  # 质量预设
+            cmd.insert(idx + 4, "-profile:v")
+            cmd.insert(idx + 5, "high")
             cmd.insert(idx + 6, "-rc")
             cmd.insert(idx + 7, "vbr")
+            cmd.insert(idx + 8, "-cq")
+            cmd.insert(idx + 9, "20")  # 质量模式
         elif video_codec == "h264_amf":
             cmd.insert(idx + 2, "-usage")
             cmd.insert(idx + 3, "transcoding")
             cmd.insert(idx + 4, "-quality")
-            cmd.insert(idx + 5, "speed")
+            cmd.insert(idx + 5, "quality")
             cmd.insert(idx + 6, "-rc")
-            cmd.insert(idx + 7, "vbr_latency")
+            cmd.insert(idx + 7, "vbr")
 
         # 通用参数
         idx = cmd.index("-c:v")
@@ -835,15 +835,26 @@ def get_snapshot(
         raise HTTPException(500, "FFmpeg 未安装")
 
     # 使用内存生成快照
+    # 使用输出seek模式(-ss在-i之后)获取更精确的帧，但对于大时间戳会很慢
+    # 先尝试快速定位，如果失败则回退到精确模式
     try:
+        # 计算关键帧附近的时间点，减少黑帧概率
+        duration = video.duration or 0
+        if duration > 0:
+            # 确保时间在有效范围内，并稍微提前一点定位到关键帧
+            safe_time = max(0, min(time, duration - 1))
+        else:
+            safe_time = max(0, time)
+
         cmd = [
             ffmpeg_bin, "-hide_banner", "-loglevel", "error",
-            "-ss", str(time),
+            "-ss", str(safe_time),
             "-i", video.file_path,
             "-vframes", "1",
-            "-vf", "scale=480:-1",
+            "-vf", "scale=480:-1:force_original_aspect_ratio=decrease,pad=480:270:(ow-iw)/2:(oh-ih)/2:black",
             "-f", "image2",
             "-q:v", "2",
+            "-an",  # 禁用音频
             "pipe:1",
         ]
 
@@ -873,6 +884,35 @@ def get_snapshot(
         raise HTTPException(500, f"快照生成错误: {str(e)}")
 
 
+@router.get("/{video_id}/snapshot/{snapshot_index}")
+def get_pre_generated_snapshot(
+    video_id: int,
+    snapshot_index: int,
+    db: Session = Depends(get_db)
+):
+    """获取预生成的快照图片（索引 1-8）。"""
+    video = db.query(Video).filter(Video.id == video_id).first()
+    if not video:
+        raise HTTPException(404, "视频不存在")
+    
+    if not video.snapshots_path:
+        raise HTTPException(404, "快照未生成")
+    
+    snapshot_paths = video.snapshots_path.split(",")
+    if snapshot_index < 1 or snapshot_index > len(snapshot_paths):
+        raise HTTPException(404, "快照索引无效")
+    
+    snapshot_path = snapshot_paths[snapshot_index - 1]
+    if not snapshot_path or not os.path.exists(snapshot_path):
+        raise HTTPException(404, "快照文件不存在")
+    
+    return FileResponse(
+        snapshot_path,
+        media_type="image/jpeg",
+        headers={"Cache-Control": "public, max-age=86400"}  # 缓存24小时
+    )
+
+
 @router.put("/{video_id}/tags")
 def update_video_tags(video_id: int, tag_ids: list[int], db: Session = Depends(get_db)):
     video = db.query(Video).filter(Video.id == video_id).first()
@@ -886,6 +926,32 @@ def update_video_tags(video_id: int, tag_ids: list[int], db: Session = Depends(g
         db.add(vt)
     db.commit()
     return {"message": "标签已更新"}
+
+
+@router.post("/{video_id}/refresh-snapshots")
+def refresh_snapshots(video_id: int, db: Session = Depends(get_db)):
+    """强制重新生成视频快照。"""
+    from backend.services.ffmpeg_service import generate_snapshots
+    
+    video = db.query(Video).filter(Video.id == video_id).first()
+    if not video:
+        raise HTTPException(404, "视频不存在")
+    
+    if not os.path.exists(video.file_path):
+        raise HTTPException(404, "视频文件不存在")
+    
+    if video.duration <= 0:
+        raise HTTPException(400, "视频时长无效")
+    
+    # 重新生成快照
+    snapshot_paths = generate_snapshots(video.file_path, video.id, video.duration)
+    video.snapshots_path = ",".join(snapshot_paths)
+    db.commit()
+    
+    return {
+        "message": "快照已刷新",
+        "snapshot_count": len([p for p in snapshot_paths if p])
+    }
 
 
 @router.get("/{video_id}/play-external")
@@ -1003,6 +1069,16 @@ def clear_video_cache():
 
 
 def _video_to_out(video: Video) -> VideoOut:
+    # Parse snapshots paths into URLs
+    snapshots = []
+    if video.snapshots_path:
+        paths = video.snapshots_path.split(",")
+        valid_index = 1
+        for path in paths:
+            if path and os.path.exists(path):
+                snapshots.append(f"/api/videos/{video.id}/snapshot/{valid_index}")
+                valid_index += 1
+    
     return VideoOut(
         id=video.id,
         file_path=video.file_path,
@@ -1015,6 +1091,7 @@ def _video_to_out(video: Video) -> VideoOut:
         audio_codec=video.audio_codec,
         format_name=video.format_name,
         thumbnail_path=video.thumbnail_path,
+        snapshots=snapshots,
         created_at=video.created_at,
         tags=[TagOut(id=t.id, name=t.name, color=t.color) for t in video.tags],
     )

@@ -89,6 +89,8 @@ import { getTags } from '../api'
 import VideoCard from '../components/VideoCard.vue'
 import logger from '../utils/logger'
 
+defineOptions({ name: 'VideoList' })
+
 const route = useRoute()
 const videoStore = useVideoStore()
 const allTags = ref([])

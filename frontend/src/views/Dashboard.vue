@@ -62,11 +62,13 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, onMounted, onUnmounted, onActivated } from 'vue'
 import { Film, Picture, Coin, Timer, PriceTag, ArrowRight } from '@element-plus/icons-vue'
 import VideoCard from '../components/VideoCard.vue'
 import { getStats } from '../api'
 import logger from '../utils/logger'
+
+defineOptions({ name: 'Dashboard' })
 
 const stats = ref({
   total_videos: 0,
@@ -100,6 +102,11 @@ onMounted(() => {
   loadStats()
   // 注册全局事件监听
   window.addEventListener('video-data-updated', handleDataUpdate)
+})
+
+onActivated(() => {
+  // 从缓存恢复时刷新数据
+  loadStats()
 })
 
 onUnmounted(() => {

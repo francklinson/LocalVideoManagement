@@ -15,25 +15,6 @@
           </span>
         </el-form-item>
 
-        <el-form-item label="扫描目录">
-          <div class="dir-list">
-            <div v-for="(dir, index) in getDirs()" :key="index" class="dir-item">
-              <el-icon><FolderOpened /></el-icon>
-              <span class="dir-path">{{ dir }}</span>
-              <el-button text type="danger" @click="removeDir(index)">
-                <el-icon><Delete /></el-icon>
-              </el-button>
-            </div>
-            <div v-if="getDirs().length === 0"
-              class="dir-empty">
-              暂未配置扫描目录
-            </div>
-          </div>
-          <el-button type="primary" plain @click="showAddDirDialog" style="margin-top: 8px;">
-            <el-icon><Plus /></el-icon> 添加目录
-          </el-button>
-        </el-form-item>
-
         <el-form-item label="视频扫描目录">
           <div class="dir-list">
             <div v-for="(dir, index) in getVideoDirs()" :key="index" class="dir-item">
@@ -137,10 +118,12 @@ import { ref, onMounted } from 'vue'
 import { FolderOpened, Delete, Plus, Refresh } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { getSettings, updateSettings, scanVideos, scanImages as apiScanImages, checkFFmpeg } from '../api'
+import { useImageStore } from '../stores/image'
 import { useVideoStore } from '../stores/video'
 import logger from '../utils/logger'
 
 const videoStore = useVideoStore()
+const imageStore = useImageStore()
 
 const settings = ref({ scan_directories: [], image_directories: [], theme: 'dark' })
 const ffmpegAvailable = ref(false)
@@ -234,34 +217,23 @@ async function addImageDir() {
 }
 
 async function saveSettings() {
+  const videoDirs = getVideoDirs()
+  const imageDirs = getImageDirs()
+  
   await updateSettings({
-    scan_directories: getVideoDirs(),
-    image_directories: getImageDirs(),
+    scan_directories: videoDirs,
+    image_directories: imageDirs,
   })
 
-  // 检查视频目录是否为空，如果为空则清空视频数据
-  const videoDirs = getVideoDirs()
-  if (videoDirs.length === 0) {
-    logger.info('视频扫描目录为空，清空视频数据')
-    // 触发扫描，会清空所有视频（因为目录为空）
-    try {
-      await scanVideos()
-      await refreshAllData()
+  // 如果目录被清空，后端会自动清空数据，前端需要刷新数据
+  if (videoDirs.length === 0 || imageDirs.length === 0) {
+    logger.info('扫描目录已更新，刷新数据...')
+    await refreshAllData()
+    if (videoDirs.length === 0) {
       ElMessage.info('视频目录已清空，视频数据已清除')
-    } catch (e) {
-      // 忽略错误，可能还没有配置目录
     }
-  }
-
-  // 检查图片目录是否为空，如果为空则清空图片数据
-  const imageDirs = getImageDirs()
-  if (imageDirs.length === 0) {
-    logger.info('图片扫描目录为空，清空图片数据')
-    try {
-      await apiScanImages()
+    if (imageDirs.length === 0) {
       ElMessage.info('图片目录已清空，图片数据已清除')
-    } catch (e) {
-      // 忽略错误
     }
   }
 
@@ -318,9 +290,13 @@ async function handleScanImages() {
 
 // 刷新所有数据
 async function refreshAllData() {
-  logger.info('刷新视频数据...')
-  await videoStore.fetchVideos()
+  logger.info('刷新数据...')
+  await Promise.all([
+    videoStore.fetchVideos(),
+    imageStore.fetchImages(),
+  ])
   window.dispatchEvent(new CustomEvent('video-data-updated'))
+  window.dispatchEvent(new CustomEvent('image-data-updated'))
 }
 </script>
 

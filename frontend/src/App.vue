@@ -20,7 +20,11 @@
         </div>
       </el-header>
       <el-main class="app-main">
-        <router-view />
+        <router-view v-slot="{ Component }">
+          <keep-alive :include="cachedViews">
+            <component :is="Component" />
+          </keep-alive>
+        </router-view>
       </el-main>
     </el-container>
     <LogPanel />
@@ -40,6 +44,9 @@ const router = useRouter()
 const route = useRoute()
 const videoStore = useVideoStore()
 const searchQuery = ref('')
+
+// 缓存页面列表（返回时不重新加载）
+const cachedViews = ref(['Dashboard', 'VideoList', 'ImageLibrary'])
 
 const routeTitles = {
   '/': '仪表盘',
@@ -87,6 +94,13 @@ html.dark {
   --el-text-color-secondary: #a3a6ad;
   --el-border-color: #4c4d4f;
   --el-fill-color-blank: #141414;
+}
+
+/* 全局视频硬件加速 */
+video {
+  transform: translateZ(0);
+  backface-visibility: hidden;
+  will-change: transform;
 }
 
 body {
