@@ -6,3 +6,10 @@ python-multipart==0.0.6
 aiofiles==23.2.1
 pydantic==2.5.2
 python-dotenv==1.0.0
+
+# CLIP and Object Detection
+torch>=2.0.0
+torchvision>=0.15.0
+transformers>=4.35.0
+pillow>=10.0.0
+numpy>=1.24.0

@@ -11,6 +11,45 @@
         </el-button>
       </div>
 
+      <!-- 物体检测搜索栏 -->
+      <div v-if="!is4K && video" class="detection-bar">
+        <el-input
+          v-model="detectionQuery"
+          placeholder="输入自然语言描述，如：a person, a dog, a red car..."
+          clearable
+          class="detection-input"
+          @keyup.enter="runDetection"
+        >
+          <template #prepend>
+            <el-icon><Search /></el-icon>
+          </template>
+          <template #append>
+            <el-button
+              type="primary"
+              :loading="detecting"
+              :disabled="!detectionQuery.trim()"
+              @click="runDetection()"
+            >
+              检测
+            </el-button>
+          </template>
+        </el-input>
+        <el-switch
+          v-if="detectionResults.length > 0"
+          v-model="trackingEnabled"
+          active-text="跟踪"
+          inactive-text="静止"
+          @change="onTrackingToggle"
+        />
+        <el-button
+          v-if="detectionResults.length > 0"
+          size="small"
+          @click="clearDetection"
+        >
+          清除标记
+        </el-button>
+      </div>
+
       <div class="player-main">
         <div class="video-wrapper" :class="{ 'performance-mode': performanceMode !== 'high' }">
           <video
@@ -99,6 +138,20 @@
               </template>
             </el-alert>
           </div>
+          <!-- 物体检测标记层 -->
+          <div v-if="detectionResults.length > 0 && videoEl" class="detection-overlay" ref="detectionOverlay">
+            <div
+              v-for="(det, index) in detectionResults"
+              :key="`${det.label}-${index}-${lastDetectionTime}`"
+              class="detection-box"
+              :style="getDetectionBoxStyle(det)"
+            >
+              <span class="detection-label">
+                {{ det.label }} ({{ Math.round(det.score * 100) }}%)
+              </span>
+            </div>
+          </div>
+
           <!-- 加载状态遮罩 -->
           <div v-if="isBuffering || isSeeking || isInitializing" class="buffering-overlay">
             <div class="buffering-spinner"></div>
@@ -174,12 +227,12 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowLeft, ArrowRight, VideoPlay, Monitor, Warning } from '@element-plus/icons-vue'
+import { ArrowLeft, ArrowRight, VideoPlay, Monitor, Warning, Search } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import Hls from 'hls.js'
-import { getVideo, getStreamUrl, getHlsUrl, needsHls, getExternalPlayUrl, playWithLocalPlayer } from '../api'
+import { getVideo, getStreamUrl, getHlsUrl, needsHls, getExternalPlayUrl, playWithLocalPlayer, detectInVideo } from '../api'
 import { useVideoStore } from '../stores/video'
 import logger from '../utils/logger'
 
@@ -215,6 +268,17 @@ const show4KTip = ref(false)
 
 // 外部播放器已激活状态
 const externalPlayerActive = ref(false)
+
+// 物体检测相关
+const detectionQuery = ref('')
+const detecting = ref(false)
+const detectionResults = ref([])
+const detectionError = ref('')
+const trackingEnabled = ref(false)
+const lastDetectionTime = ref(-1)
+const trackingInterval = ref(null)
+const detectionOverlay = ref(null)
+const videoDisplayInfo = ref({ offsetX: 0, offsetY: 0, width: 0, height: 0 })
 
 // 性能监控和自适应
 const performanceMode = ref('high') // 'high' | 'medium' | 'low'
@@ -256,16 +320,25 @@ let frameCheckInterval = null
 onMounted(() => {
   loadVideo(route.params.id)
   window.addEventListener('keydown', onKeydown)
+  window.addEventListener('resize', onWindowResize)
   // 定期更新播放统计
   statsInterval = setInterval(updatePlayerStats, 5000)
   // 启动性能监控
   startPerformanceMonitoring()
 })
 
+function onWindowResize() {
+  // 窗口大小改变时更新视频显示信息
+  if (detectionResults.value.length > 0) {
+    updateVideoDisplayInfo()
+  }
+}
+
 onUnmounted(() => {
   isDestroyed.value = true
   destroyHls()
   window.removeEventListener('keydown', onKeydown)
+  window.removeEventListener('resize', onWindowResize)
   if (statsInterval) {
     clearInterval(statsInterval)
     statsInterval = null
@@ -277,6 +350,10 @@ onUnmounted(() => {
   if (loadWaitTimer) {
     clearInterval(loadWaitTimer)
     loadWaitTimer = null
+  }
+  if (trackingInterval.value) {
+    clearInterval(trackingInterval.value)
+    trackingInterval.value = null
   }
   if (videoEl.value) {
     videoEl.value.pause()
@@ -299,6 +376,7 @@ async function loadVideo(id) {
   loadWaitTime.value = 0
   externalPlayerActive.value = false
   show4KTip.value = false  // 重置4K提示状态
+  clearDetection()  // 清除检测标记
 
   // 启动等待时间计时器
   if (loadWaitTimer) clearInterval(loadWaitTimer)
@@ -679,7 +757,14 @@ function onKeydown(e) {
 }
 
 function onTimeUpdate() {
-  // 不再记录播放进度
+  // 如果启用了跟踪，定期更新检测
+  if (trackingEnabled.value && videoEl.value && !detecting.value) {
+    const currentTime = videoEl.value.currentTime
+    // 每隔 0.5 秒更新一次检测
+    if (Math.abs(currentTime - lastDetectionTime.value) > 0.5) {
+      runDetection(currentTime)
+    }
+  }
 }
 
 function onLoaded() {}
@@ -961,6 +1046,180 @@ function formatSize(bytes) {
     i++
   }
   return `${size.toFixed(1)} ${units[i]}`
+}
+
+// 物体检测方法
+async function runDetection(forcedTime = null) {
+  if (!detectionQuery.value.trim() || !video.value || !videoEl.value) return
+
+  const currentTime = forcedTime !== null ? forcedTime : (videoEl.value.currentTime || 0)
+  const queries = detectionQuery.value.split(/[,，]/).map(q => q.trim()).filter(q => q)
+
+  if (queries.length === 0) {
+    ElMessage.warning('请输入至少一个搜索词')
+    return
+  }
+
+  detecting.value = true
+  detectionError.value = ''
+
+  try {
+    logger.action('视频物体检测', { queries, time: currentTime })
+
+    const { data } = await detectInVideo(
+      video.value.id,
+      currentTime,
+      queries,
+      0.15
+    )
+
+    detectionResults.value = data.detections || []
+    lastDetectionTime.value = currentTime
+
+    // 等待 DOM 更新后计算标记框位置
+    await nextTick()
+    // 额外延迟确保视频已渲染
+    setTimeout(() => {
+      updateVideoDisplayInfo()
+    }, 100)
+
+    // 只在手动检测时显示消息
+    if (forcedTime === null) {
+      if (detectionResults.value.length === 0) {
+        ElMessage.info('未检测到匹配的物体')
+      } else {
+        ElMessage.success(`检测到 ${detectionResults.value.length} 个匹配物体`)
+      }
+    }
+  } catch (error) {
+    logger.error('物体检测失败', error)
+    detectionError.value = error.response?.data?.detail || '检测失败'
+    // 跟踪模式下不弹错误，避免打扰
+    if (forcedTime === null) {
+      ElMessage.error(detectionError.value)
+    }
+  } finally {
+    detecting.value = false
+  }
+}
+
+function clearDetection() {
+  detectionResults.value = []
+  detectionError.value = ''
+  trackingEnabled.value = false
+  lastDetectionTime.value = -1
+}
+
+function onTrackingToggle(enabled) {
+  if (enabled) {
+    // 开启跟踪时立即检测一次
+    runDetection()
+    ElMessage.success('已开启物体跟踪')
+  } else {
+    ElMessage.info('已停止物体跟踪')
+  }
+}
+
+// 更新视频显示信息 - 计算视频实际显示区域（考虑 object-fit: contain）
+function updateVideoDisplayInfo() {
+  const videoDom = videoEl.value
+  const container = detectionOverlay.value?.parentElement
+
+  if (!videoDom || !container) {
+    console.log('Video or container not found')
+    return
+  }
+
+  // 获取容器尺寸（使用 getBoundingClientRect 获取精确值）
+  const containerRect = container.getBoundingClientRect()
+  const containerWidth = containerRect.width
+  const containerHeight = containerRect.height
+
+  // 获取视频原始分辨率（优先使用 DOM 元素的 videoWidth/Height）
+  let videoWidth = videoDom.videoWidth
+  let videoHeight = videoDom.videoHeight
+
+  // 如果视频元素没有尺寸，尝试从 video 数据对象（从 API 获取）获取
+  if (!videoWidth || !videoHeight) {
+    videoWidth = video.value?.width
+    videoHeight = video.value?.height
+  }
+
+  if (!videoWidth || !videoHeight) {
+    console.log('Video dimensions not available, using container size')
+    // 使用容器尺寸作为后备
+    videoWidth = containerWidth
+    videoHeight = containerHeight
+  }
+
+  // 计算 object-fit: contain 后的实际视频画面尺寸
+  const containerRatio = containerWidth / containerHeight
+  const videoRatio = videoWidth / videoHeight
+
+  let displayWidth, displayHeight, offsetX, offsetY
+
+  if (videoRatio > containerRatio) {
+    // 视频更宽，画面宽度填满容器，上下有黑边
+    displayWidth = containerWidth
+    displayHeight = containerWidth / videoRatio
+    offsetX = 0
+    offsetY = (containerHeight - displayHeight) / 2
+  } else {
+    // 视频更高或等比，画面高度填满容器，左右有黑边
+    displayHeight = containerHeight
+    displayWidth = containerHeight * videoRatio
+    offsetX = (containerWidth - displayWidth) / 2
+    offsetY = 0
+  }
+
+  videoDisplayInfo.value = {
+    offsetX,
+    offsetY,
+    width: displayWidth,
+    height: displayHeight,
+    originalWidth: videoWidth,
+    originalHeight: videoHeight
+  }
+
+  console.log('Container:', containerWidth, 'x', containerHeight, 'ratio:', containerRatio.toFixed(3))
+  console.log('Video original:', videoWidth, 'x', videoHeight, 'ratio:', videoRatio.toFixed(3))
+  console.log('Video display:', displayWidth.toFixed(1), 'x', displayHeight.toFixed(1), 'at', offsetX.toFixed(1), offsetY.toFixed(1))
+}
+
+// 计算检测框样式 - 适配 object-fit: contain 的视频
+function getDetectionBoxStyle(det) {
+  const info = videoDisplayInfo.value
+
+  // 如果还没有获取到视频显示信息，使用默认隐藏位置
+  if (!info.width || !info.height) {
+    console.log('No video display info available')
+    return {
+      left: '0px',
+      top: '0px',
+      width: '0px',
+      height: '0px',
+      opacity: '0'
+    }
+  }
+
+  // 计算相对于视频实际显示区域的像素位置
+  const x = info.offsetX + det.box.xmin * info.width
+  const y = info.offsetY + det.box.ymin * info.height
+  const w = (det.box.xmax - det.box.xmin) * info.width
+  const h = (det.box.ymax - det.box.ymin) * info.height
+
+  console.log('Detection box:', det.label, 'at', x, y, 'size', w, h)
+  console.log('  Box coords:', det.box)
+  console.log('  Video info:', info)
+
+  return {
+    left: `${x}px`,
+    top: `${y}px`,
+    width: `${w}px`,
+    height: `${h}px`,
+    border: '3px solid #ff0000',  // 使用红色边框更明显
+    zIndex: 100
+  }
 }
 </script>
 
@@ -1265,5 +1524,82 @@ function formatSize(bytes) {
   font-size: 13px;
   color: var(--el-text-color-secondary);
   margin-right: 4px;
+}
+
+/* 物体检测样式 */
+.detection-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--el-bg-color);
+  padding: 12px 16px;
+  border-radius: 8px;
+  border: 1px solid var(--el-border-color);
+}
+
+.detection-input {
+  flex: 1;
+  max-width: 500px;
+}
+
+.detection-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  pointer-events: none;
+  z-index: 15;
+  overflow: hidden;
+}
+
+.detection-box {
+  position: absolute;
+  border: 3px solid #ff0000 !important;
+  border-radius: 4px;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.8), 0 0 10px rgba(255, 0, 0, 0.5);
+  z-index: 100;
+}
+
+.detection-label {
+  position: absolute;
+  top: -24px;
+  left: 0;
+  background: #67c23a;
+  color: white;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+}
+
+.detection-box:nth-child(2) {
+  border-color: #409eff;
+}
+.detection-box:nth-child(2) .detection-label {
+  background: #409eff;
+}
+
+.detection-box:nth-child(3) {
+  border-color: #e6a23c;
+}
+.detection-box:nth-child(3) .detection-label {
+  background: #e6a23c;
+}
+
+.detection-box:nth-child(4) {
+  border-color: #f56c6c;
+}
+.detection-box:nth-child(4) .detection-label {
+  background: #f56c6c;
+}
+
+.detection-box:nth-child(5) {
+  border-color: #909399;
+}
+.detection-box:nth-child(5) .detection-label {
+  background: #909399;
 }
 </style>

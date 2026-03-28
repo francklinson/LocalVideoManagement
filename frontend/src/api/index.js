@@ -87,4 +87,15 @@ export const getSettings = () => api.get('/settings')
 export const updateSettings = (data) => api.put('/settings', data)
 export const checkFFmpeg = () => api.get('/settings/ffmpeg')
 
+// Object Detection (CLIP/OWL-ViT)
+export const detectInImage = (imageId, queries, threshold = 0.15) =>
+  api.post(`/detection/image/${imageId}`, { queries, threshold })
+
+export const detectInVideo = (videoId, time, queries, threshold = 0.15) =>
+  api.post(`/detection/video/${videoId}?time=${time}`, { queries, threshold })
+
+export const getDetectionStatus = () => api.get('/detection/status')
+export const loadDetectionModel = () => api.post('/detection/load-model')
+export const unloadDetectionModel = () => api.post('/detection/unload-model')
+
 export default api

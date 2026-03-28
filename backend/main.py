@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.database import init_db
-from backend.routers import videos, images, tags, stats, settings
+from backend.routers import videos, images, tags, stats, settings, detection
 
 app = FastAPI(title="本地媒体管理系统", version="1.1.0")
 
@@ -27,6 +27,7 @@ app.include_router(images.router)
 app.include_router(tags.router)
 app.include_router(stats.router)
 app.include_router(settings.router)
+app.include_router(detection.router)
 
 
 @app.on_event("startup")
